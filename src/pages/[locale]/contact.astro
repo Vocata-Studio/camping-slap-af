@@ -183,6 +183,22 @@ const formError = t(l, "Contact", "formError");
         data-city={`${k.postnr} ${k.postby}`}
       ></div>
 
+      <!--
+        Brand colour map for the OSM tiles: greyscale, then each brightness level is
+        mapped to a brand colour. Stops: 0 #1A1A1A, 0.4 #6B7280, 0.62 #77BA8A,
+        0.86 #EEF4F0, 1 #FFFFFF (sampled into 21 linear steps per channel).
+      -->
+      <svg class="map-tint-defs" width="0" height="0" aria-hidden="true" focusable="false">
+        <filter id="csa-map-tint" color-interpolation-filters="sRGB">
+          <feColorMatrix type="saturate" values="0" />
+          <feComponentTransfer>
+            <feFuncR type="table" tableValues="0.102 0.142 0.181 0.221 0.261 0.300 0.340 0.380 0.420 0.430 0.441 0.452 0.462 0.525 0.622 0.719 0.817 0.914 0.952 0.976 1.000" />
+            <feFuncG type="table" tableValues="0.102 0.145 0.188 0.231 0.275 0.318 0.361 0.404 0.447 0.511 0.575 0.640 0.704 0.758 0.805 0.853 0.900 0.947 0.969 0.985 1.000" />
+            <feFuncB type="table" tableValues="0.102 0.152 0.202 0.252 0.302 0.352 0.402 0.452 0.502 0.511 0.520 0.529 0.538 0.591 0.675 0.758 0.841 0.925 0.958 0.979 1.000" />
+          </feComponentTransfer>
+        </filter>
+      </svg>
+
       <script is:inline>
         (function () {
           var LAT = 56.930468;
@@ -494,9 +510,16 @@ const formError = t(l, "Contact", "formError");
     border: 1px solid var(--color-hairline);
   }
 
-  /* Tint the OSM tiles toward the brand's sage green; markers and popups stay untouched */
+  /* Recolour the OSM tiles in brand colours (see #csa-map-tint); markers and popups stay untouched */
   .map-embed :global(.leaflet-tile-pane) {
-    filter: grayscale(1) sepia(0.35) hue-rotate(75deg) saturate(1.5) brightness(1.03) contrast(0.95);
+    filter: url(#csa-map-tint);
+  }
+
+  .map-tint-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
   }
 
   :global(.csa-pin) {

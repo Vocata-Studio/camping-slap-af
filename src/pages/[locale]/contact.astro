@@ -5,7 +5,6 @@ import { contactUi, isValidLocale, t } from "../../i18n/utils";
 import type { Locale } from "../../i18n/utils";
 import { getSite, photo, photoAlt, telHref, withKontakt } from "../../lib/site";
 
-const LEAFLET_VERSION = "1.9.4";
 
 // Server-rendered so editor changes in Vocata CMS show without a rebuild.
 export const prerender = false;
@@ -27,11 +26,6 @@ const formError = t(l, "Contact", "formError");
 ---
 
 <Layout title={t(l, "Meta", "contactTitle")} locale={l} description={withKontakt(t(l, "Meta", "contactDescription"), k)} ogImage={heroImage} preloadImage={heroImage}>
-  <link
-    slot="head"
-    rel="stylesheet"
-    href={`https://unpkg.com/leaflet@${LEAFLET_VERSION}/dist/leaflet.css`}
-  />
   <Hero
     image={heroImage}
     imageAlt={photoAlt(site, "kontakt", "hero", t(l, "Contact", "title"))}
@@ -183,73 +177,137 @@ const formError = t(l, "Contact", "formError");
         data-city={`${k.postnr} ${k.postby}`}
       ></div>
 
-      <!--
-        Brand colour map for the OSM tiles: greyscale, then each brightness level is
-        mapped to a brand colour. Stops: 0 #1A1A1A, 0.4 #6B7280, 0.62 #77BA8A,
-        0.86 #EEF4F0, 1 #FFFFFF (sampled into 21 linear steps per channel).
-      -->
-      <svg class="map-tint-defs" width="0" height="0" aria-hidden="true" focusable="false">
-        <filter id="csa-map-tint" color-interpolation-filters="sRGB">
-          <feColorMatrix type="saturate" values="0" />
-          <feComponentTransfer>
-            <feFuncR type="table" tableValues="0.102 0.142 0.181 0.221 0.261 0.300 0.340 0.380 0.420 0.430 0.441 0.452 0.462 0.525 0.622 0.719 0.817 0.914 0.952 0.976 1.000" />
-            <feFuncG type="table" tableValues="0.102 0.145 0.188 0.231 0.275 0.318 0.361 0.404 0.447 0.511 0.575 0.640 0.704 0.758 0.805 0.853 0.900 0.947 0.969 0.985 1.000" />
-            <feFuncB type="table" tableValues="0.102 0.152 0.202 0.252 0.302 0.352 0.402 0.452 0.502 0.511 0.520 0.529 0.538 0.591 0.675 0.758 0.841 0.925 0.958 0.979 1.000" />
-          </feComponentTransfer>
-        </filter>
-      </svg>
-
       <script is:inline>
         (function () {
           var LAT = 56.930468;
           var LNG = 8.870665;
+          var MAPLIBRE = "https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl";
+          var STYLE = "https://tiles.openfreemap.org/styles/positron";
 
-          function initMap() {
-            var el = document.getElementById("csa-map");
-            if (!el) return;
-            function esc(text) {
-              var d = document.createElement("div");
-              d.textContent = text || "";
-              return d.innerHTML;
-            }
-            var map = L.map("csa-map", {
-              center: [LAT, LNG],
-              zoom: 14,
-              scrollWheelZoom: false,
+          // Brand palette (see src/styles/global.css)
+          var WHITE = "#FFFFFF";
+          var SAGE = "#EEF4F0";
+          var MINT = "#77BA8A";
+          var GREEN = "#2B9854";
+          var INK = "#1A1A1A";
+          var GREY = "#6B7280";
+          var HAIRLINE = "#E5E7EB";
+
+          // Positron layer id -> paint overrides, so every feature uses a brand colour
+          var PAINT = {
+            background: { "background-color": WHITE },
+            water: { "fill-color": "#DCEBE1" },
+            waterway: { "line-color": MINT, "line-opacity": 0.45 },
+            park: { "fill-color": MINT, "fill-opacity": 0.16 },
+            landcover_wood: { "fill-color": MINT, "fill-opacity": 0.26 },
+            landuse_residential: { "fill-color": SAGE, "fill-opacity": 0.6 },
+            building: { "fill-color": SAGE, "fill-outline-color": "#DCE7E0" },
+            highway_path: { "line-color": HAIRLINE },
+            highway_minor: { "line-color": HAIRLINE },
+            highway_major_casing: { "line-color": "#D8DDE2" },
+            highway_major_inner: { "line-color": WHITE },
+            highway_major_subtle: { "line-color": HAIRLINE },
+            highway_motorway_casing: { "line-color": "#D8DDE2" },
+            highway_motorway_inner: { "line-color": WHITE },
+            highway_motorway_subtle: { "line-color": HAIRLINE },
+            boundary_2: { "line-color": "#C9D6CD" },
+            boundary_3: { "line-color": "#C9D6CD" },
+            waterway_line_label: { "text-color": GREEN, "text-halo-color": WHITE },
+            water_name_point_label: { "text-color": GREEN, "text-halo-color": WHITE },
+            water_name_line_label: { "text-color": GREEN, "text-halo-color": WHITE },
+            "highway-name-path": { "text-color": GREY, "text-halo-color": WHITE },
+            "highway-name-minor": { "text-color": GREY, "text-halo-color": WHITE },
+            "highway-name-major": { "text-color": GREY, "text-halo-color": WHITE },
+            label_other: { "text-color": GREY, "text-halo-color": WHITE },
+            label_village: { "text-color": INK, "text-halo-color": WHITE },
+            label_town: { "text-color": INK, "text-halo-color": WHITE },
+            label_city: { "text-color": INK, "text-halo-color": WHITE },
+          };
+
+          function initMap(el) {
+            var map = new maplibregl.Map({
+              container: el,
+              style: STYLE,
+              center: [LNG, LAT],
+              zoom: 12,
+              scrollZoom: false,
+              dragRotate: false,
+              pitchWithRotate: false,
+              touchPitch: false,
+            });
+            map.touchZoomRotate.disableRotation();
+            map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-left");
+
+            map.on("style.load", function () {
+              map.getStyle().layers.forEach(function (layer) {
+                var paint = PAINT[layer.id];
+                if (!paint) {
+                  // Railways, aeroways and the like: fold into the neutral hairline grey
+                  if (layer.type === "line" && /^(railway|aeroway|tunnel|road_pier)/.test(layer.id)) {
+                    map.setPaintProperty(layer.id, "line-color", HAIRLINE);
+                  }
+                  return;
+                }
+                Object.keys(paint).forEach(function (prop) {
+                  map.setPaintProperty(layer.id, prop, paint[prop]);
+                });
+              });
             });
 
-            L.tileLayer(
-              "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-              {
-                attribution:
-                  '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-                maxZoom: 19,
-              }
-            ).addTo(map);
+            var pin = document.createElement("div");
+            pin.className = "csa-pin";
+            pin.innerHTML =
+              '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" fill="none" aria-hidden="true"><path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22S28 24.5 28 14C28 6.268 21.732 0 14 0z" fill="#2B9854"/><circle cx="14" cy="14" r="6" fill="white"/><circle cx="14" cy="14" r="3.5" fill="#2B9854"/></svg>';
 
-            var pinIcon = L.divIcon({
-              className: "csa-pin",
-              html: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 36" fill="none"><path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 22 14 22S28 24.5 28 14C28 6.268 21.732 0 14 0z" fill="#2B9854"/><circle cx="14" cy="14" r="6" fill="white"/><circle cx="14" cy="14" r="3.5" fill="#2B9854"/></svg>',
-              iconSize: [28, 36],
-              iconAnchor: [14, 36],
-              popupAnchor: [0, -38],
+            var content = document.createElement("div");
+            var name = document.createElement("strong");
+            name.textContent = "Camping Slap Af";
+            content.append(name, document.createElement("br"), el.dataset.street || "", document.createElement("br"), el.dataset.city || "");
+
+            var popup = new maplibregl.Popup({ offset: [0, -40], maxWidth: "none" }).setDOMContent(content);
+            var marker = new maplibregl.Marker({ element: pin, anchor: "bottom" })
+              .setLngLat([LNG, LAT])
+              .setPopup(popup)
+              .addTo(map);
+            map.once("load", function () {
+              if (!popup.isOpen()) marker.togglePopup();
             });
-
-            L.marker([LAT, LNG], { icon: pinIcon })
-              .addTo(map)
-              .bindPopup(
-                "<strong>Camping Slap Af</strong><br>" + esc(el.dataset.street) + "<br>" + esc(el.dataset.city)
-              )
-              .openPopup();
           }
 
-          var script = document.createElement("script");
-          script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-          script.onload = initMap;
-          script.onerror = function () {
-            console.error("Leaflet failed to load");
-          };
-          document.head.appendChild(script);
+          function load(el) {
+            var css = document.createElement("link");
+            css.rel = "stylesheet";
+            css.href = MAPLIBRE + ".css";
+            document.head.appendChild(css);
+
+            var script = document.createElement("script");
+            script.src = MAPLIBRE + ".js";
+            script.onload = function () {
+              initMap(el);
+            };
+            script.onerror = function () {
+              console.error("MapLibre failed to load");
+            };
+            document.head.appendChild(script);
+          }
+
+          var el = document.getElementById("csa-map");
+          if (!el) return;
+          // Only fetch the map library once the map is about to scroll into view
+          if ("IntersectionObserver" in window) {
+            var io = new IntersectionObserver(
+              function (entries) {
+                if (entries[0].isIntersecting) {
+                  io.disconnect();
+                  load(el);
+                }
+              },
+              { rootMargin: "300px" }
+            );
+            io.observe(el);
+          } else {
+            load(el);
+          }
         })();
       </script>
     </div>
@@ -510,21 +568,8 @@ const formError = t(l, "Contact", "formError");
     border: 1px solid var(--color-hairline);
   }
 
-  /* Recolour the OSM tiles in brand colours (see #csa-map-tint); markers and popups stay untouched */
-  .map-embed :global(.leaflet-tile-pane) {
-    filter: url(#csa-map-tint);
-  }
-
-  .map-tint-defs {
-    position: absolute;
-    width: 0;
-    height: 0;
-    overflow: hidden;
-  }
-
   :global(.csa-pin) {
-    background: none;
-    border: none;
+    cursor: pointer;
   }
   :global(.csa-pin svg) {
     width: 28px;
@@ -532,15 +577,25 @@ const formError = t(l, "Contact", "formError");
     display: block;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.22));
   }
-  :global(.leaflet-popup-content-wrapper) {
+  .map-embed :global(.maplibregl-popup-content) {
+    padding: 12px 32px 12px 16px;
     border-radius: 10px;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
     font-family: var(--font-body);
     font-size: 13px;
+    line-height: 1.5;
+    color: #1A1A1A;
+    white-space: nowrap;
   }
-  :global(.leaflet-popup-content strong) {
+  .map-embed :global(.maplibregl-popup-content strong) {
     font-family: var(--font-heading);
     font-weight: 600;
+  }
+  .map-embed :global(.maplibregl-popup-close-button) {
+    width: 28px;
+    height: 28px;
+    font-size: 18px;
+    color: #6B7280;
   }
 
   /* Button loading + shake */

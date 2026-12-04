@@ -494,6 +494,11 @@ const formError = t(l, "Contact", "formError");
     border: 1px solid var(--color-hairline);
   }
 
+  /* Tint the OSM tiles toward the brand's sage green; markers and popups stay untouched */
+  .map-embed :global(.leaflet-tile-pane) {
+    filter: grayscale(1) sepia(0.35) hue-rotate(75deg) saturate(1.5) brightness(1.03) contrast(0.95);
+  }
+
   :global(.csa-pin) {
     background: none;
     border: none;
